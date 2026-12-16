@@ -138,6 +138,19 @@
     function point(stop) { return stop.lat.toFixed(6) + ',' + stop.lng.toFixed(6); }
     function remainingStops() { return stops.filter((s) => !done[s.id]); }
 
+    function isValidPoint(p) {
+      return !!p && Number.isFinite(p.lat) && Number.isFinite(p.lng)
+        && p.lat >= -90 && p.lat <= 90 && p.lng >= -180 && p.lng <= 180;
+    }
+    // Drops stops with unusable coordinates; never changes the order.
+    function validStops(list) {
+      return list.filter((stop) => {
+        if (isValidPoint(stop)) return true;
+        console.warn("Skipped stop with invalid coordinates:", stop.id, stop.name);
+        return false;
+      });
+    }
+
     // The shop is always the final destination of every route, even if ticked.
     const shop = stops[stops.length - 1];
     function remainingBeforeShop() { return remainingStops().filter((s) => s !== shop); }
@@ -165,8 +178,8 @@
     // Tapping a stop: from the current location to that stop (even if ticked),
     // then every unticked stop after it, always ending at the shop.
     function stopList(i) {
-      if (stops[i] === shop) return [shop];
-      return [stops[i], ...stops.slice(i + 1).filter((s) => s !== shop && !done[s.id]), shop];
+      if (stops[i] === shop) return validStops([shop]);
+      return validStops([stops[i], ...stops.slice(i + 1).filter((s) => s !== shop && !done[s.id]), shop]);
     }
     function stopUrl(i) { return dirUrl(null, stopList(i)); }
 
@@ -216,12 +229,13 @@
         box.appendChild(document.createTextNode("Done"));
         const a = document.createElement("a");
         a.className = "stop";
-        a.href = stopUrl(i);
+        a.href = stopUrl(i) || "#";
         a.addEventListener("click", (event) => {
           event.preventDefault();
+          if (!stopList(i).length) return; // no usable coordinates
           openInMapsApp(appDirUrl(null, stopList(i)), stopUrl(i));
         });
-        const later = stopList(i).length - 1;
+        const later = Math.max(0, stopList(i).length - 1);
         const hint = "Opens Google Maps from your location to this stop" + (later ? ", then " + later + " more" : "");
         a.innerHTML =
           '<span class="num' + (i === stops.length - 1 ? " end" : "") + '">' + stop.id + '</span>' +
@@ -246,24 +260,71 @@
       startButton.textContent = remainingBeforeShop().length ? "Navigate remaining stops" : "Navigate to the shop";
     }
 
+    // Last successful location, kept separately from the ticks.
+    const FIX_KEY = "wednesday-pool-route-last-fix-v1";
+    function saveFix(fix) { try { localStorage.setItem(FIX_KEY, JSON.stringify(fix)); } catch (e) {} }
+    function loadFix() {
+      try {
+        const fix = JSON.parse(localStorage.getItem(FIX_KEY));
+        return isValidPoint(fix) ? fix : null;
+      } catch (e) { return null; }
+    }
+
+    // One location attempt: a valid { lat, lng, t }, or null if it failed.
+    function tryLocation(options) {
+      return new Promise((resolve) => {
+        if (!navigator.geolocation) { resolve(null); return; }
+        navigator.geolocation.getCurrentPosition((pos) => {
+          const fix = { lat: pos.coords.latitude, lng: pos.coords.longitude, t: pos.timestamp || Date.now() };
+          if (!isValidPoint(fix)) { resolve(null); return; }
+          saveFix(fix);
+          resolve(fix);
+        }, () => resolve(null), options);
+      });
+    }
+
+    // Precise fix, then one coarse retry, then the last known position.
+    async function findLocation() {
+      startStatus.textContent = "Finding your location…";
+      let fix = await tryLocation({ enableHighAccuracy: true, timeout: 15000, maximumAge: 10000 });
+      if (fix) return { fix, lastKnown: false };
+      startStatus.textContent = "Retrying location…";
+      fix = await tryLocation({ enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 });
+      if (fix) return { fix, lastKnown: false };
+      startStatus.textContent = "Checking your last known location…";
+      fix = await tryLocation({ enableHighAccuracy: false, timeout: 3000, maximumAge: Infinity });
+      return { fix: fix || loadFix(), lastKnown: true };
+    }
+
     let finding = false; // ignore extra taps while the location is being found
-    startButton.addEventListener("click", () => {
+    startButton.addEventListener("click", async () => {
       if (finding) return;
       const left = remainingBeforeShop();
-      if (!navigator.geolocation) { startStatus.textContent = "This phone did not provide a location."; return; }
       finding = true;
-      startStatus.textContent = "Finding your location…";
-      navigator.geolocation.getCurrentPosition((pos) => {
-        const here = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+      try {
+        const { fix, lastKnown } = await findLocation();
         const ordered = [...left, shop]; // fixed weekly order, shop always last
-        const origin = point(here);
+        let route = validStops(ordered);
+        if (!route.length) { startStatus.textContent = "No stops with usable coordinates to navigate to."; return; }
+        let origin = null;
+        if (fix) {
+          origin = point(fix);
+          startStatus.textContent = (lastKnown ? "Using your last known location. " : "")
+            + "Opening Google Maps: " + route.map((s) => s.name).join(" → ") + ".";
+        } else if (route.length > 1) {
+          const first = route[0];
+          origin = point(first);
+          route = route.slice(1);
+          startStatus.textContent = "Location wasn't available, so the route starts from " + first.name + ".";
+        } else {
+          startStatus.textContent = "Location wasn't available, so Google Maps will use its own current location to reach " + route[0].name + ".";
+        }
+        openInMapsApp(appDirUrl(origin, route), dirUrl(origin, route), startStatus);
+      } catch (e) {
+        startStatus.textContent = "Something went wrong. Please try again.";
+      } finally {
         finding = false;
-        startStatus.textContent = "Opening Google Maps: " + ordered.map((s) => s.name).join(" → ") + ".";
-        openInMapsApp(appDirUrl(origin, ordered), dirUrl(origin, ordered), startStatus);
-      }, () => {
-        finding = false;
-        startStatus.textContent = "Location permission is needed to start from where you are.";
-      }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 10000 });
+      }
     });
 
     document.getElementById("reset").addEventListener("click", () => {
