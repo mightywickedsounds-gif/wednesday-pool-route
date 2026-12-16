@@ -135,16 +135,17 @@
     function save() { try { localStorage.setItem(STORE_KEY, JSON.stringify(done)); } catch (e) {} }
 
     function label(stop) { return stop.name + ", " + stop.addr; }
+    function point(stop) { return stop.lat.toFixed(6) + ',' + stop.lng.toFixed(6); }
     function remainingStops() { return stops.filter((s) => !done[s.id]); }
 
     function dirUrl(origin, list) {
       if (!list.length) return null;
-      const destination = label(list[list.length - 1]);
+      const destination = point(list[list.length - 1]);
       let url = "https://www.google.com/maps/dir/?api=1"
         + "&origin=" + encodeURIComponent(origin)
         + "&destination=" + encodeURIComponent(destination)
         + "&travelmode=driving";
-      const mids = list.slice(0, -1).map(label);
+      const mids = list.slice(0, -1).map(point);
       if (mids.length) url += "&waypoints=" + mids.map(encodeURIComponent).join("%7C");
       return url;
     }
@@ -152,15 +153,15 @@
     // Google Maps iOS app link: every stop in order, joined with a literal "+to:".
     function appDirUrl(origin, list) {
       return "comgooglemaps://?saddr=" + origin
-        + "&daddr=" + list.map((s) => encodeURIComponent(label(s))).join("+to:")
+        + "&daddr=" + list.map((s) => encodeURIComponent(point(s))).join("+to:")
         + "&directionsmode=driving";
     }
 
     // Tapping a stop: from that stop through every unticked stop after it.
     function stopUrl(i) {
       const later = stops.slice(i + 1).filter((s) => !done[s.id]);
-      if (!later.length) return "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(label(stops[i]));
-      return dirUrl(label(stops[i]), later);
+      if (!later.length) return "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(point(stops[i]));
+      return dirUrl(point(stops[i]), later);
     }
 
     const list = document.getElementById("route");
