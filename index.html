@@ -106,7 +106,7 @@
   <main>
     <header>
       <h1>Wednesday pool route</h1>
-      <p>Tick a stop when it's done. Start Route opens Google Maps from where you are through the stops that are left. Tapping a stop opens the route from that stop onward.</p>
+      <p>Tick a stop when it's done. Start Route opens Google Maps from where you are through the stops that are left. Tapping a stop opens the route from where you are to that stop, then the stops left after it.</p>
     </header>
     <div class="start-wrap">
       <div id="remaining"></div>
@@ -138,11 +138,12 @@
     function point(stop) { return stop.lat.toFixed(6) + ',' + stop.lng.toFixed(6); }
     function remainingStops() { return stops.filter((s) => !done[s.id]); }
 
+    // Pass a null origin to let Google Maps use the current location.
     function dirUrl(origin, list) {
       if (!list.length) return null;
       const destination = point(list[list.length - 1]);
       let url = "https://www.google.com/maps/dir/?api=1"
-        + "&origin=" + encodeURIComponent(origin)
+        + (origin ? "&origin=" + encodeURIComponent(origin) : "")
         + "&destination=" + encodeURIComponent(destination)
         + "&travelmode=driving";
       const mids = list.slice(0, -1).map(point);
@@ -152,16 +153,37 @@
 
     // Google Maps iOS app link: every stop in order, joined with a literal "+to:".
     function appDirUrl(origin, list) {
-      return "comgooglemaps://?saddr=" + origin
-        + "&daddr=" + list.map((s) => encodeURIComponent(point(s))).join("+to:")
+      return "comgooglemaps://?" + (origin ? "saddr=" + origin + "&" : "")
+        + "daddr=" + list.map((s) => encodeURIComponent(point(s))).join("+to:")
         + "&directionsmode=driving";
     }
 
-    // Tapping a stop: from that stop through every unticked stop after it.
-    function stopUrl(i) {
-      const later = stops.slice(i + 1).filter((s) => !done[s.id]);
-      if (!later.length) return "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(point(stops[i]));
-      return dirUrl(point(stops[i]), later);
+    // Tapping a stop: from the current location to that stop (even if ticked),
+    // then every unticked stop after it.
+    function stopList(i) {
+      return [stops[i], ...stops.slice(i + 1).filter((s) => !done[s.id])];
+    }
+    function stopUrl(i) { return dirUrl(null, stopList(i)); }
+
+    // Open the Google Maps app. If the page never loses focus or gets hidden,
+    // the app did not open: use the web link.
+    function openInMapsApp(appUrl, webUrl, statusEl) {
+      let leftPage = false;
+      const markLeft = () => { leftPage = true; };
+      const onVisibility = () => { if (document.visibilityState !== "visible") leftPage = true; };
+      window.addEventListener("pagehide", markLeft);
+      window.addEventListener("blur", markLeft);
+      document.addEventListener("visibilitychange", onVisibility);
+      setTimeout(() => {
+        window.removeEventListener("pagehide", markLeft);
+        window.removeEventListener("blur", markLeft);
+        document.removeEventListener("visibilitychange", onVisibility);
+        if (leftPage || document.visibilityState !== "visible") return;
+        if (statusEl) statusEl.textContent = "The Google Maps app did not open, so the web link was used instead.";
+        window.location.href = webUrl;
+      }, 2000);
+
+      window.location.href = appUrl;
     }
 
     const list = document.getElementById("route");
@@ -190,12 +212,12 @@
         const a = document.createElement("a");
         a.className = "stop";
         a.href = stopUrl(i);
-        a.target = "_blank";
-        a.rel = "noopener";
-        const later = stops.slice(i + 1).filter((s) => !done[s.id]).length;
-        const hint = later === 0
-          ? "Opens this stop in Google Maps"
-          : "Opens Google Maps from here through " + later + " stop" + (later === 1 ? "" : "s") + " left after it";
+        a.addEventListener("click", (event) => {
+          event.preventDefault();
+          openInMapsApp(appDirUrl(null, stopList(i)), stopUrl(i));
+        });
+        const later = stopList(i).length - 1;
+        const hint = "Opens Google Maps from your location to this stop" + (later ? ", then " + later + " more" : "");
         a.innerHTML =
           '<span class="num' + (i === stops.length - 1 ? " end" : "") + '">' + stop.id + '</span>' +
           '<span>' +
@@ -230,24 +252,7 @@
         const webUrl = dirUrl(origin, left);
         const appUrl = appDirUrl(origin, left);
         startStatus.textContent = "Opening the Google Maps app through " + left.length + " stop" + (left.length === 1 ? "" : "s") + ".";
-
-        // If the page never loses focus or gets hidden, the app did not open: use the web link.
-        let leftPage = false;
-        const markLeft = () => { leftPage = true; };
-        const onVisibility = () => { if (document.visibilityState !== "visible") leftPage = true; };
-        window.addEventListener("pagehide", markLeft);
-        window.addEventListener("blur", markLeft);
-        document.addEventListener("visibilitychange", onVisibility);
-        setTimeout(() => {
-          window.removeEventListener("pagehide", markLeft);
-          window.removeEventListener("blur", markLeft);
-          document.removeEventListener("visibilitychange", onVisibility);
-          if (leftPage || document.visibilityState !== "visible") return;
-          startStatus.textContent = "The Google Maps app did not open, so the web link was used instead.";
-          window.location.href = webUrl;
-        }, 2000);
-
-        window.location.href = appUrl;
+        openInMapsApp(appUrl, webUrl, startStatus);
       }, () => {
         startStatus.textContent = "Location permission is needed to start from where you are.";
       }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 10000 });
