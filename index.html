@@ -85,6 +85,20 @@
       cursor: pointer;
     }
     button.start:active { background: #166242; }
+
+    li.row { display: flex; gap: 10px; align-items: stretch; }
+    li.row a.stop { flex: 1; }
+    label.done {
+      flex: 0 0 56px;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      background: #fff; border: 1px solid #d5e0ea; border-radius: 16px;
+      font-size: 12px; color: #3d5166; gap: 4px;
+    }
+    label.done input { width: 28px; height: 28px; accent-color: #1d7a52; margin: 0; }
+    li.row.is-done a.stop { opacity: .5; }
+    li.row.is-done .name { text-decoration: line-through; }
+    #remaining { margin: 0 4px 10px; font-size: 18px; font-weight: 700; color: #12263a; }
+    button.reset { margin-top: 8px; background: none; border: 0; color: #1f6aa5; font-size: 14px; text-decoration: underline; padding: 4px; }
     #start-status { margin: 8px 4px 0; color: #1f6aa5; font-size: 14px; min-height: 1.2em; }
   </style>
 </head>
@@ -92,11 +106,13 @@
   <main>
     <header>
       <h1>Wednesday pool route</h1>
-      <p>Tap a stop to open Google Maps with the route from that stop through every stop after it.</p>
+      <p>Tick a stop when it's done. Start Route opens Google Maps from where you are through the stops that are left. Tapping a stop opens the route from that stop onward.</p>
     </header>
     <div class="start-wrap">
+      <div id="remaining"></div>
       <button class="start" id="start-route" type="button">Start Route</button>
       <div id="start-status" role="status"></div>
+      <button class="reset" id="reset" type="button">Clear all ticks</button>
     </div>
     <ol id="route"></ol>
     <footer>Drive times are estimates without live traffic. Kocek is not on today's route. Google Maps only.</footer>
@@ -112,130 +128,114 @@
       { id: "6", name: "The Spa & Pool Shoppe", addr: "2580 County Road 279, Leander, TX 78641", note: "Bagdad Road, end of day", leg: "", lat: 30.630413794013, lng: -97.904862385711 }
     ];
 
-    function mapsUrl(fromIndex) {
-      const slice = stops.slice(fromIndex);
-      const origin = slice[0].name + ", " + slice[0].addr;
-      if (slice.length === 1) {
-        return "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(origin);
-      }
-      const destStop = slice[slice.length - 1];
-      const destination = destStop.name + ", " + destStop.addr;
-      const params = new URLSearchParams();
-      params.set("api", "1");
-      params.set("origin", origin);
-      params.set("destination", destination);
-      params.set("travelmode", "driving");
-      const mids = slice.slice(1, -1).map(s => s.name + ", " + s.addr);
+    const STORE_KEY = "wednesday-pool-route-done-v1";
+    const defaults = { S: true };
+    let done;
+    try { done = JSON.parse(localStorage.getItem(STORE_KEY)) || defaults; } catch (e) { done = defaults; }
+    function save() { try { localStorage.setItem(STORE_KEY, JSON.stringify(done)); } catch (e) {} }
+
+    function label(stop) { return stop.name + ", " + stop.addr; }
+    function remainingStops() { return stops.filter((s) => !done[s.id]); }
+
+    function dirUrl(origin, list) {
+      if (!list.length) return null;
+      const destination = label(list[list.length - 1]);
       let url = "https://www.google.com/maps/dir/?api=1"
         + "&origin=" + encodeURIComponent(origin)
         + "&destination=" + encodeURIComponent(destination)
         + "&travelmode=driving";
+      const mids = list.slice(0, -1).map(label);
       if (mids.length) url += "&waypoints=" + mids.map(encodeURIComponent).join("%7C");
       return url;
+    }
+
+    // Tapping a stop: from that stop through every unticked stop after it.
+    function stopUrl(i) {
+      const later = stops.slice(i + 1).filter((s) => !done[s.id]);
+      if (!later.length) return "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(label(stops[i]));
+      return dirUrl(label(stops[i]), later);
     }
 
     const list = document.getElementById("route");
-    stops.forEach((stop, i) => {
-      const li = document.createElement("li");
-      const a = document.createElement("a");
-      a.className = "stop";
-      a.href = mapsUrl(i);
-      a.target = "_blank";
-      a.rel = "noopener";
-      const remaining = stops.length - i;
-      const hint = remaining === 1
-        ? "Opens this last stop in Google Maps"
-        : "Opens Google Maps from here through " + stops[stops.length - 1].name + " (" + remaining + " stops)";
-      a.innerHTML =
-        '<span class="num' + (i === stops.length - 1 ? " end" : "") + '">' + stop.id + '</span>' +
-        '<span>' +
-          (stop.note ? '<div class="label">' + stop.note + '</div>' : '') +
-          '<div class="name">' + stop.name + '</div>' +
-          '<div class="addr">' + stop.addr + '</div>' +
-          '<div class="hint">' + hint + '</div>' +
-        '</span>';
-      li.appendChild(a);
-      list.appendChild(li);
-      if (stop.leg) {
-        const leg = document.createElement("div");
-        leg.className = "leg";
-        leg.textContent = stop.leg + " to the next stop";
-        list.appendChild(leg);
-      }
-    });
-
-
-    function label(stop) {
-      return stop.name + ", " + stop.addr;
-    }
-
-    function milesBetween(lat1, lng1, lat2, lng2) {
-      const toRad = (d) => d * Math.PI / 180;
-      const dLat = toRad(lat2 - lat1);
-      const dLng = toRad(lng2 - lng1);
-      const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
-      return 3958.8 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-    }
-
-    function remainingFrom(lat, lng) {
-      // Work out which leg of the route the phone is on, then keep the stop at the end of that leg and every stop after it.
-      // A leg's detour is how far out of the way the current position is between its two stops.
-      let bestIndex = 1;
-      let bestDetour = Infinity;
-      for (let i = 1; i < stops.length; i++) {
-        const prev = stops[i - 1];
-        const next = stops[i];
-        const detour = milesBetween(prev.lat, prev.lng, lat, lng)
-          + milesBetween(lat, lng, next.lat, next.lng)
-          - milesBetween(prev.lat, prev.lng, next.lat, next.lng);
-        if (detour < bestDetour - 0.05) {
-          bestDetour = detour;
-          bestIndex = i;
-        }
-      }
-      return stops.slice(bestIndex);
-    }
-
-    function mapsFromLocation(lat, lng) {
-      const remaining = remainingFrom(lat, lng);
-      const origin = lat.toFixed(6) + "," + lng.toFixed(6);
-      const destStop = remaining[remaining.length - 1];
-      const destination = label(destStop);
-      if (remaining.length === 1 && destStop === stops[stops.length - 1]) {
-        let url = "https://www.google.com/maps/dir/?api=1"
-          + "&origin=" + encodeURIComponent(origin)
-          + "&destination=" + encodeURIComponent(destination)
-          + "&travelmode=driving";
-        return url;
-      }
-      const mids = remaining.slice(0, -1).map(label);
-      let url = "https://www.google.com/maps/dir/?api=1"
-        + "&origin=" + encodeURIComponent(origin)
-        + "&destination=" + encodeURIComponent(destination)
-        + "&travelmode=driving";
-      if (mids.length) url += "&waypoints=" + mids.map(encodeURIComponent).join("%7C");
-      return url;
-    }
-
+    const remainingEl = document.getElementById("remaining");
     const startButton = document.getElementById("start-route");
     const startStatus = document.getElementById("start-status");
+
+    function render() {
+      list.innerHTML = "";
+      stops.forEach((stop, i) => {
+        const li = document.createElement("li");
+        li.className = "row" + (done[stop.id] ? " is-done" : "");
+        const box = document.createElement("label");
+        box.className = "done";
+        const input = document.createElement("input");
+        input.type = "checkbox";
+        input.checked = !!done[stop.id];
+        input.setAttribute("aria-label", "Mark " + stop.name + " done");
+        input.addEventListener("change", () => {
+          if (input.checked) done[stop.id] = true; else delete done[stop.id];
+          save();
+          render();
+        });
+        box.appendChild(input);
+        box.appendChild(document.createTextNode("Done"));
+        const a = document.createElement("a");
+        a.className = "stop";
+        a.href = stopUrl(i);
+        a.target = "_blank";
+        a.rel = "noopener";
+        const later = stops.slice(i + 1).filter((s) => !done[s.id]).length;
+        const hint = later === 0
+          ? "Opens this stop in Google Maps"
+          : "Opens Google Maps from here through " + later + " stop" + (later === 1 ? "" : "s") + " left after it";
+        a.innerHTML =
+          '<span class="num' + (i === stops.length - 1 ? " end" : "") + '">' + stop.id + '</span>' +
+          '<span>' +
+            (stop.note ? '<div class="label">' + stop.note + '</div>' : '') +
+            '<div class="name">' + stop.name + '</div>' +
+            '<div class="addr">' + stop.addr + '</div>' +
+            '<div class="hint">' + hint + '</div>' +
+          '</span>';
+        li.appendChild(box);
+        li.appendChild(a);
+        list.appendChild(li);
+        if (stop.leg) {
+          const leg = document.createElement("div");
+          leg.className = "leg";
+          leg.textContent = stop.leg + " to the next stop";
+          list.appendChild(leg);
+        }
+      });
+      const left = remainingStops().length;
+      remainingEl.textContent = left === 0 ? "All stops done" : left + " stop" + (left === 1 ? "" : "s") + " left";
+      startButton.disabled = left === 0;
+      startButton.style.opacity = left === 0 ? ".5" : "1";
+    }
+
     startButton.addEventListener("click", () => {
-      if (!navigator.geolocation) {
-        startStatus.textContent = "This phone did not provide a location.";
-        return;
-      }
+      const left = remainingStops();
+      if (!left.length) { startStatus.textContent = "Every stop is ticked."; return; }
+      if (!navigator.geolocation) { startStatus.textContent = "This phone did not provide a location."; return; }
       startStatus.textContent = "Getting your location…";
       const win = window.open("about:blank", "_blank");
       navigator.geolocation.getCurrentPosition((pos) => {
-        const url = mapsFromLocation(pos.coords.latitude, pos.coords.longitude);
-        startStatus.textContent = "Opening Google Maps from your location.";
-        if (win) win.location = url;
-        else window.location.href = url;
+        const origin = pos.coords.latitude.toFixed(6) + "," + pos.coords.longitude.toFixed(6);
+        const url = dirUrl(origin, left);
+        startStatus.textContent = "Opening Google Maps through " + left.length + " stop" + (left.length === 1 ? "" : "s") + ".";
+        if (win) win.location = url; else window.location.href = url;
       }, () => {
         if (win) win.close();
         startStatus.textContent = "Location permission is needed to start from where you are.";
       }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 10000 });
     });
+
+    document.getElementById("reset").addEventListener("click", () => {
+      done = { S: true };
+      save();
+      render();
+    });
+
+    render();
 
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.register("sw.js").catch(() => {});
