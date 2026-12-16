@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Wednesday pool route</title>
-  <meta name="theme-color" content="#123a5c">
+  <meta name="theme-color" content="#04384d">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Pool route">
@@ -12,105 +12,481 @@
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="icon" href="icon-192.png">
   <style>
-    :root { color-scheme: light; }
+    /* ---------- Colour: a sunlit pool. Dark mode, below, is the same pool at night. ---------- */
+    :root {
+      color-scheme: light dark;
+      --side: max(16px, env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px), calc(50% - 280px));
+
+      /* text */
+      --ink: #06283a;
+      --ink-2: #2a5263;
+      --ink-3: #3b6272;
+      --accent: #07637c;
+      --on-water: #05303f;
+
+      /* water */
+      --wall-top: #04384d; /* same as theme-color and the manifest */
+      --wall-mid: #064c65;
+      --wall-end: #085d78;
+      --crest: rgba(255, 255, 255, .8);
+      --water:
+        radial-gradient(80% 36% at 76% 0%, rgba(255, 255, 255, .55), transparent 72%),
+        linear-gradient(180deg, #a9e8ed, #76d4df 36%, #4cc0d1 72%, #37b0c6);
+      --depth: linear-gradient(180deg, rgba(55, 176, 198, 0) 35%, rgba(55, 176, 198, .55));
+      --grout: rgba(255, 255, 255, .15);
+      --dapple: .52; /* strength of the caustic light */
+
+      /* glass */
+      --glass: rgba(255, 255, 255, .74);
+      --sheen: linear-gradient(180deg, rgba(255, 255, 255, .6), rgba(255, 255, 255, 0) 46%);
+      --edge: rgba(255, 255, 255, .65);
+      --shine: rgba(255, 255, 255, .95);
+      --lift: 0 1px 2px rgba(4, 58, 80, .16), 0 10px 20px -10px rgba(4, 58, 80, .38), 0 26px 40px -28px rgba(4, 58, 80, .45);
+      --note: rgba(255, 255, 255, .1);
+      --shop: linear-gradient(165deg, rgba(6, 84, 109, .93), rgba(3, 54, 75, .93));
+
+      /* tiles and controls */
+      --tile: linear-gradient(180deg, #0c809b, #07607a);
+      --box: #2f7f95;
+      --box-well: rgba(255, 255, 255, .7);
+      --go: linear-gradient(180deg, #0b86a2, #075e78);
+      --go-ink: #fff;
+      --go-glow: rgba(5, 100, 128, .65);
+      --glow: rgba(20, 160, 184, .34);
+      --ripple: rgba(10, 134, 162, .32);
+      --rope: rgba(5, 72, 95, .62);
+      --ring: #04384d;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --ink: #ecf9fb;
+        --ink-2: #b9d8df;
+        --ink-3: #a9cbd4;
+        --accent: #7fe0ec;
+        --on-water: #b7dae2;
+
+        --wall-mid: #06475e;
+        --wall-end: #0a566f;
+        --crest: rgba(150, 235, 245, .5);
+        --water:
+          radial-gradient(95% 40% at 50% 104%, rgba(38, 178, 202, .3), transparent 72%),
+          linear-gradient(180deg, #083c50, #052c3d 45%, #03202e);
+        --depth: linear-gradient(180deg, rgba(3, 32, 46, 0) 35%, rgba(3, 32, 46, .4));
+        --grout: rgba(150, 225, 240, .045);
+        --dapple: .17;
+
+        --glass: rgba(18, 72, 93, .62);
+        --sheen: linear-gradient(180deg, rgba(255, 255, 255, .07), rgba(255, 255, 255, 0) 46%);
+        --edge: rgba(150, 225, 238, .18);
+        --shine: rgba(200, 245, 250, .3);
+        --lift: 0 1px 2px rgba(0, 10, 16, .5), 0 14px 26px -12px rgba(0, 10, 16, .75);
+        --shop: linear-gradient(165deg, rgba(11, 96, 121, .9), rgba(6, 68, 89, .9));
+
+        --tile: linear-gradient(180deg, #127a93, #0a5a72);
+        --box: #6fb9c8;
+        --box-well: rgba(3, 32, 46, .45);
+        --go: linear-gradient(180deg, #7ce8f2, #27b0c7);
+        --go-ink: #032430;
+        --go-glow: rgba(39, 176, 199, .5);
+        --glow: rgba(127, 224, 236, .26);
+        --ripple: rgba(127, 224, 236, .3);
+        --rope: rgba(127, 224, 236, .6);
+        --ring: #a9f3fa;
+      }
+    }
+
+    /* ---------- Base ---------- */
     * { box-sizing: border-box; }
+    html { background: var(--wall-top); -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
     body {
       margin: 0;
-      font-family: "Albert Sans", "Segoe UI", sans-serif;
-      background: #0f2740;
-      color: #12263a;
-      padding: 16px 14px 32px;
+      font: 400 16px/1.4 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      color: var(--ink);
     }
-    main {
-      max-width: 560px;
-      margin: 0 auto;
-      background: #f4f7fb;
-      border-radius: 24px;
-      overflow: hidden;
+    /* The iPhone status bar is white text over the page, so keep deep water behind it while cards scroll by. */
+    body::before {
+      content: "";
+      position: fixed;
+      z-index: 1;
+      top: 0; left: 0; right: 0;
+      height: calc(env(safe-area-inset-top, 0px) * 1.15);
+      background: linear-gradient(180deg, rgba(4, 56, 77, .94) 64%, rgba(4, 56, 77, .62) 82%, rgba(4, 56, 77, 0));
+      pointer-events: none;
     }
+    #remaining, .num, .eta, .hint, .leg { font-variant-numeric: tabular-nums; }
+    a.stop, label.done, button { -webkit-tap-highlight-color: rgba(38, 190, 214, .3); }
+    :focus-visible { outline: 3px solid var(--ring); outline-offset: 3px; }
+
+    /* ---------- Water: tiled floor, two nets of caustic light (one drifts over the other), fading with depth ---------- */
+    .pool, .wall { overflow: hidden; pointer-events: none; }
+    .pool {
+      position: fixed;
+      z-index: -1;
+      inset: 0;
+      background:
+        linear-gradient(var(--grout) 1px, transparent 1px) 0 0 / 44px 44px,
+        linear-gradient(90deg, var(--grout) 1px, transparent 1px) 0 0 / 44px 44px,
+        var(--water);
+    }
+    .pool::before, .wall::before, .caustic { content: ""; position: absolute; background: var(--caustic) 0 0 / 300px; }
+    .pool::before, .wall::before { inset: 0; background-size: 430px; transform: scaleX(-1); }
+    .caustic { inset: -64px; animation: drift 28s ease-in-out 22 alternate both; }
+    .pool::before { opacity: calc(var(--dapple) * .55); }
+    .pool .caustic { opacity: var(--dapple); }
+    .pool::after { content: ""; position: absolute; inset: 0; background: var(--depth); }
+
+    /* ---------- Header: the tiled wall above the waterline ---------- */
     header {
-      background: #123a5c;
-      color: white;
-      padding: 22px 20px 18px;
+      position: relative;
+      isolation: isolate;
+      padding: calc(20px + env(safe-area-inset-top, 0px)) var(--side) 20px;
+      color: #fff;
+      background:
+        radial-gradient(90% 105% at 90% -14%, rgba(118, 226, 240, .4), transparent 62%),
+        linear-gradient(180deg, var(--wall-top), var(--wall-mid) 55%, var(--wall-end));
     }
-    h1 { margin: 0; font-size: 28px; line-height: 1.15; }
-    header p { margin: 8px 0 0; color: #c5d8ea; font-size: 15px; }
-    ol { list-style: none; margin: 0; padding: 14px 14px 6px; }
-    li { margin: 0; }
-    a.stop {
-      display: flex;
-      gap: 12px;
-      align-items: flex-start;
-      text-decoration: none;
-      color: inherit;
-      background: #fff;
-      border: 1px solid #d5e0ea;
+    .wall { position: absolute; z-index: -1; inset: 0; background: var(--mosaic); }
+    .wall::before { opacity: .14; }
+    .wall .caustic { opacity: .3; animation-duration: 22s; animation-iteration-count: 28; }
+    .wall::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(180deg, transparent 62%, var(--wall-end));
+    }
+    h1 {
+      margin: 0 4px;
+      font-size: clamp(27px, 7.7vw, 32px);
+      font-weight: 700;
+      line-height: 1.12;
+      letter-spacing: -.022em;
+      text-shadow: 0 1px 3px rgba(2, 32, 46, .4);
+    }
+    header p {
+      margin: 12px 0 0;
+      padding: 12px 14px;
+      border: 1px solid rgba(255, 255, 255, .16);
       border-radius: 16px;
-      padding: 14px 14px;
+      font-size: 14px;
+      line-height: 20px;
+      color: #e6f6f9;
+      background: var(--note);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, .26), 0 8px 18px -12px rgba(2, 32, 46, .7);
+      -webkit-backdrop-filter: blur(8px) saturate(1.15);
+      backdrop-filter: blur(8px) saturate(1.15);
     }
-    a.stop:active { background: #e7eef6; }
+
+    /* Three copies of one swell: a refracted edge, its bright crest, then the wall itself. */
+    .waterline {
+      position: absolute;
+      top: calc(100% - 1px); left: 0; right: 0;
+      height: 24px;
+      overflow: hidden;
+      pointer-events: none;
+    }
+    .waterline span {
+      position: absolute;
+      inset: 0 -600px 0 0;
+      background: var(--wall-end);
+      -webkit-mask: var(--swell) 0 0 / 600px 24px repeat-x;
+      mask: var(--swell) 0 0 / 600px 24px repeat-x;
+      animation: swell 34s linear 18;
+    }
+    .waterline span:nth-child(1) {
+      top: 4px;
+      opacity: .32;
+      -webkit-mask-position: -260px 0;
+      mask-position: -260px 0;
+      animation: swell 50s linear 12 reverse;
+    }
+    .waterline span:nth-child(2) { top: 1.5px; background: var(--crest); }
+
+    /* ---------- Glass ---------- */
+    .start-wrap, a.stop, label.done {
+      color: var(--ink);
+      border: 1px solid var(--edge);
+      background: var(--sheen), var(--glass);
+      background-origin: border-box;
+      box-shadow: inset 0 1px 0 var(--shine), var(--lift);
+      -webkit-backdrop-filter: blur(18px) saturate(1.5);
+      backdrop-filter: blur(18px) saturate(1.5);
+    }
+
+    /* ---------- Progress and controls ---------- */
+    .start-wrap {
+      display: grid;
+      grid-template-columns: auto 1fr;
+      margin: 32px var(--side) 0;
+      padding: 16px 16px 6px;
+      border-radius: 24px;
+    }
+    #remaining, button.start, #start-status { grid-column: 1 / -1; }
+    #remaining { margin: 0 2px 12px; font-size: 24px; font-weight: 700; line-height: 30px; letter-spacing: -.018em; }
+    button { -webkit-appearance: none; appearance: none; margin: 0; border: 0; font: inherit; cursor: pointer; }
+    button.start {
+      position: relative;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      width: 100%;
+      min-height: 62px;
+      padding: 14px 18px;
+      border-radius: 16px;
+      font-size: clamp(18px, 5.1vw, 20px);
+      font-weight: 700;
+      line-height: 24px;
+      letter-spacing: -.01em;
+      color: var(--go-ink);
+      background: radial-gradient(90% 70% at 50% -12%, rgba(255, 255, 255, .22), transparent 70%), var(--go);
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, .5),
+        inset 0 -1px 1px rgba(2, 44, 60, .3),
+        0 1px 2px rgba(3, 50, 70, .4),
+        0 12px 24px -8px var(--go-glow);
+    }
+    button.start::before, .eta:not(:empty)::before {
+      content: "";
+      flex: none;
+      width: 20px;
+      height: 20px;
+      background: currentColor;
+      -webkit-mask: var(--arrow) center / contain no-repeat;
+      mask: var(--arrow) center / contain no-repeat;
+    }
+    #start-status { margin: 8px 2px 0; min-height: 20px; font-size: 14px; line-height: 20px; color: var(--accent); }
+    button.reset {
+      min-height: 44px;
+      margin: -8px 0 0 -8px;
+      padding: 0 10px;
+      border-radius: 12px;
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--accent);
+      background: none;
+      text-decoration: underline;
+      text-decoration-thickness: 1px;
+      text-underline-offset: 3px;
+    }
+    #eta-status { align-self: center; justify-self: end; margin-top: -8px; padding-right: 2px; font-size: 13px; line-height: 18px; text-align: right; color: var(--ink-3); }
+
+    /* ---------- Stops ---------- */
+    ol { list-style: none; margin: 20px 0 0; padding: 0 var(--side); }
+    li { margin: 0; }
+    li.row { display: flex; align-items: stretch; gap: 8px; }
+    a.stop {
+      position: relative;
+      overflow: hidden;
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      padding: 14px;
+      border-radius: 20px;
+      text-decoration: none;
+    }
     .num {
-      flex: 0 0 40px;
-      width: 40px;
-      height: 40px;
-      border-radius: 50%;
-      background: #1f6aa5;
-      color: white;
+      flex: none;
       display: grid;
       place-items: center;
+      width: 44px;
+      height: 44px;
+      border-radius: 12px;
+      font-size: 20px;
       font-weight: 700;
+      line-height: 1;
+      color: #fff;
+      background: var(--tile);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, .5), inset 0 0 0 1px rgba(255, 255, 255, .12), 0 2px 5px -1px rgba(4, 58, 80, .5);
     }
-    .num.end { background: #1d7a52; }
-    .label { font-size: 12px; letter-spacing: .04em; text-transform: uppercase; color: #1f6aa5; font-weight: 700; }
-    .name { font-size: 22px; font-weight: 700; margin-top: 2px; }
-    .addr { color: #3d5166; margin-top: 2px; font-size: 15px; }
-    .hint { color: #1f6aa5; font-size: 13px; margin-top: 6px; }
+    .num + span { flex: 1; min-width: 0; }
+    .label, .name, .addr, .eta-note, footer { text-wrap: balance; }
+    .label { margin-bottom: 1px; font-size: 12px; font-weight: 700; line-height: 16px; letter-spacing: .05em; text-transform: uppercase; color: var(--accent); }
+    .name { font-size: 22px; font-weight: 700; line-height: 27px; letter-spacing: -.015em; }
+    .addr { margin-top: 1px; font-size: 15px; line-height: 21px; color: var(--ink-2); }
+    .hint { margin-top: 6px; font-size: 13px; line-height: 18px; color: var(--ink-3); }
     /* min-height keeps rows from jumping under a finger when results arrive */
-    .eta { color: #5c6e80; font-size: 13px; margin-top: 6px; min-height: 1.2em; }
-    .eta-note { margin: 0; padding: 4px 20px 0; color: #5c6e80; font-size: 12px; }
-    .leg {
-      color: #1f6aa5;
-      font-size: 14px;
-      padding: 8px 8px 8px 34px;
-    }
-    footer { padding: 8px 20px 20px; color: #5c6e80; font-size: 14px; }
+    .eta { position: relative; margin-top: 8px; min-height: 20px; font-size: 14px; font-weight: 600; line-height: 20px; color: var(--accent); }
+    .eta:not(:empty)::before { position: absolute; top: 3px; left: -24px; width: 14px; height: 14px; }
 
-    .start-wrap { padding: 14px 14px 0; }
-    button.start {
-      width: 100%;
-      border: 0;
-      border-radius: 16px;
-      background: #1d7a52;
-      color: white;
-      font-size: 22px;
-      font-weight: 700;
-      padding: 16px 14px;
-      cursor: pointer;
-    }
-    button.start:active { background: #166242; }
-
-    li.row { display: flex; gap: 10px; align-items: stretch; }
-    li.row a.stop { flex: 1; }
     label.done {
       flex: 0 0 56px;
-      display: flex; flex-direction: column; align-items: center; justify-content: center;
-      background: #fff; border: 1px solid #d5e0ea; border-radius: 16px;
-      font-size: 12px; color: #3d5166; gap: 4px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      border-radius: 20px;
+      font-size: 12px;
+      font-weight: 600;
+      line-height: 16px;
+      color: var(--ink-2);
+      cursor: pointer;
     }
-    label.done input { width: 28px; height: 28px; accent-color: #1d7a52; margin: 0; }
-    li.row.is-done a.stop { opacity: .5; }
-    li.row.is-done .name { text-decoration: line-through; }
-    #remaining { margin: 0 4px 10px; font-size: 18px; font-weight: 700; color: #12263a; }
-    button.reset { margin-top: 8px; background: none; border: 0; color: #1f6aa5; font-size: 14px; text-decoration: underline; padding: 4px; }
-    #start-status { margin: 8px 4px 0; color: #1f6aa5; font-size: 14px; min-height: 1.2em; }
-    #eta-status { margin: 0 4px; color: #5c6e80; font-size: 13px; }
+    label.done input {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 32px;
+      height: 32px;
+      margin: 0;
+      border: 2px solid var(--box);
+      border-radius: 10px;
+      background: var(--box-well);
+      box-shadow: inset 0 2px 4px rgba(4, 58, 80, .2);
+      cursor: pointer;
+    }
+    label.done input:checked {
+      border: 0;
+      background: var(--check) center / 22px no-repeat, var(--tile);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, .5), 0 2px 5px -1px rgba(4, 58, 80, .5);
+    }
+
+    /* Legs: lane-rope floats running from one tick box to the next */
+    .leg {
+      position: relative;
+      padding: 10px 4px 10px 66px;
+      font-size: 14px;
+      font-weight: 500;
+      line-height: 20px;
+      color: var(--on-water);
+    }
+    .leg::before {
+      content: "";
+      position: absolute;
+      top: 4px; bottom: 4px; left: 26px;
+      width: 4px;
+      background: radial-gradient(circle, var(--rope) 1.7px, transparent 2.1px) 0 0 / 4px 8px round;
+    }
+
+    /* The shop: last stop, set in deep water with a white tile */
+    li.row:last-child:not(.is-done) a.stop {
+      --ink: #fff;
+      --ink-2: #d8f1f5;
+      --ink-3: #d0edf2;
+      --accent: #bdf3f8;
+      --glass: transparent;
+      --sheen: linear-gradient(180deg, rgba(120, 220, 235, .12), rgba(120, 220, 235, 0) 46%), var(--shop);
+      --edge: rgba(150, 232, 242, .42);
+      --shine: rgba(205, 248, 252, .6);
+      --glow: rgba(150, 232, 242, .34);
+      --ripple: rgba(190, 245, 250, .34);
+    }
+    .num.end {
+      color: #054c64;
+      background: linear-gradient(180deg, #fff, #d9f2f6);
+      box-shadow: inset 0 -1px 0 rgba(5, 76, 100, .2), 0 0 0 3px rgba(255, 255, 255, .2), 0 3px 8px rgba(2, 32, 46, .4);
+    }
+
+    /* Done: the panel sinks back into the water, the text stays readable */
+    li.row.is-done {
+      --ink: #2b5262;
+      --ink-2: #2f5666;
+      --ink-3: #335a69;
+      --accent: #2f5666;
+      --glass: rgba(255, 255, 255, .46);
+      --sheen: none;
+      --edge: rgba(255, 255, 255, .4);
+      --shine: rgba(255, 255, 255, .5);
+      --lift: 0 1px 2px rgba(4, 58, 80, .1);
+    }
+    li.row.is-done a.stop, li.row.is-done label.done { -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
+    li.row.is-done .name { font-weight: 600; text-decoration: line-through; text-decoration-thickness: 1.5px; }
+    li.row.is-done .num { color: var(--ink-3); background: none; box-shadow: inset 0 0 0 1.5px var(--rope); }
+    @media (prefers-color-scheme: dark) {
+      li.row.is-done {
+        --ink: #a6c6cf;
+        --ink-2: #9dbec7;
+        --ink-3: #9dbec7;
+        --accent: #9dbec7;
+        --glass: rgba(14, 58, 76, .42);
+        --edge: rgba(150, 225, 238, .1);
+        --shine: rgba(200, 245, 250, .1);
+        --lift: 0 0 0 transparent;
+      }
+    }
+
+    /* ---------- Notes ---------- */
+    .eta-note, footer { font-size: 13px; line-height: 19px; color: var(--on-water); }
+    .eta-note { margin: 24px 0 0; padding: 0 calc(var(--side) + 4px); }
+    footer { margin-top: 4px; padding: 0 calc(var(--side) + 4px) calc(28px + env(safe-area-inset-bottom, 0px)); }
+
+    /* ---------- Touch, press and motion ---------- */
+    a.stop, label.done, button { transition: transform .5s cubic-bezier(.2, 1.6, .35, 1), box-shadow .25s ease-out; }
+    /* Water rings: from the stop's number on a card, from the middle of the main button */
+    a.stop::after, button.start::after {
+      content: "";
+      position: absolute;
+      top: 50%; left: 50%;
+      width: 640px;
+      height: 640px;
+      margin: -320px 0 0 -320px;
+      background: radial-gradient(circle closest-side, transparent 56%, var(--ripple) 68%, transparent 76%, transparent 84%, var(--ripple) 91%, transparent);
+      opacity: 0;
+      pointer-events: none;
+      transition: transform .8s cubic-bezier(.15, .6, .3, 1), opacity .8s ease-out;
+    }
+    a.stop::after { top: 36px; left: 36px; }
+    button.start::after { --ripple: rgba(255, 255, 255, .42); }
+
+    /* Real pointers only: on iOS a hover change can swallow the first tap. */
+    @media (hover: hover) and (pointer: fine) {
+      a.stop:hover { transform: translateY(-2px); box-shadow: inset 0 1px 0 var(--shine), inset 0 0 0 1px var(--glow), var(--lift); }
+      label.done:hover { box-shadow: inset 0 1px 0 var(--shine), inset 0 0 0 1px var(--glow), var(--lift); }
+      button.start:hover { transform: translateY(-1px); }
+      button.reset:hover { text-decoration-thickness: 2px; }
+    }
+    /* A press lands at once and springs back on release, so even a quick tap shows. */
+    a.stop:active, label.done:active { box-shadow: inset 0 0 0 2px var(--glow), inset 0 0 26px var(--glow), var(--lift); }
+    a.stop:active { transform: scale(.985); }
+    button.start:active { transform: scale(.975); }
+    label.done:active, button.reset:active { transform: scale(.95); }
+    a.stop:active::after, button.start:active::after { opacity: 1; transform: scale(.11); }
+    a.stop:active, a.stop:active::after, label.done:active, button:active, button.start:active::after { transition-duration: 0s; }
+
+    /* Transform only, and finite: after about ten minutes on screen the water goes still, to spare the battery. */
+    @keyframes drift {
+      from { transform: translate3d(-34px, -22px, 0) scale(1); }
+      to { transform: translate3d(34px, 26px, 0) scale(1.06); }
+    }
+    @keyframes swell { to { transform: translate3d(-600px, 0, 0); } }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation: none !important; transition: none !important; }
+      a.stop, label.done, button { transform: none !important; }
+      a.stop::after, button.start::after { display: none; }
+    }
+
+    /* Solid panels where blur is missing. Older iPhones only know the -webkit- name, so test both. */
+    @supports not ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+      :root { --glass: #eaf8fa; --note: #0d5570; }
+      li.row.is-done { --glass: #b9e6ec; }
+      @media (prefers-color-scheme: dark) {
+        :root { --glass: #0e4153; }
+        li.row.is-done { --glass: #08303f; }
+      }
+    }
+
+    /* ---------- Artwork, inline so it works offline ---------- */
+    :root {
+      --arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M20.5 3.5 3.5 10.6l7.3 2.6 2.6 7.3z' stroke='%23000' stroke-width='2.4' stroke-linejoin='round'/%3E%3C/svg%3E");
+      --check: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='m5 12.6 4.7 4.7L19 7.6' fill='none' stroke='%23fff' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+      --swell: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='600' height='24'%3E%3Cpath d='M0 0V15.4c8.3 .1 16.7 .1 25-0s16.7-.3 25-.6s16.7-.7 25-1.3s16.7-1.3 25-2s16.7-1.3 25-1.7s16.7-.4 25 0s16.7 1.2 25 2.3s16.7 2.4 25 3.4s16.7 1.9 25 2.1s16.7-.1 25-1s16.7-2.3 25-3.8s16.7-3 25-4.1s16.7-1.7 25-1.7s16.7 .5 25 1.3s16.7 1.9 25 2.7s16.7 1.4 25 1.5s16.7-.2 25-.8s16.7-1.5 25-2.3s16.7-1.4 25-1.7s16.7-.1 25 .4s16.7 1.3 25 2.2s16.7 1.8 25 2.6s16.7 1.4 25 1.8s16.7 .6 25 .7V0z'/%3E%3C/svg%3E");
+      --mosaic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='156' height='130'%3E%3Cpath fill='%23fff' fill-opacity='.05' d='M27 1h25v25h-25zM105 27h25v25h-25zM1 53h25v25h-25zM79 79h25v25h-25zM131 105h25v25h-25z'/%3E%3Cpath fill='%23001e2d' fill-opacity='.16' d='M79 1h25v25h-25zM131 27h25v25h-25zM53 53h25v25h-25zM1 105h25v25h-25zM105 79h25v25h-25z'/%3E%3Cpath fill='none' stroke='%23fff' stroke-opacity='.08' d='M0 .5h156m0 26H0m0 26h156m0 26H0m0 26h156M.5 0v130m26 0V0m26 0v130m26 0V0m26 0v130m26 0V0'/%3E%3C/svg%3E");
+      --caustic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300' viewBox='0 0 1200 1200'%3E%3Cdefs%3E%3Cpath id='c' fill-rule='evenodd' d='M-40-40H1240V1240H-40zM556 398q22-2 40-1t22 85t42 158t8 98t-78 71t-133 37t-127-42t-35-58t14-54t56-99t191-195zM666 640q-40-73-44-158t18-96t50-27t46-17t36-5t79 39t130 104t78 106t13 94t-16 76t-45 50t-99-8t-246-158zM272 63q-24 19-46 43t-54-6t-104-92t-39-121t85-103t73-34t41 22t48 87t-4 204zM272 1263q-24 19-46 43t-54-6t-104-92t-39-121t85-103t73-34t41 22t48 87t-4 204zM1472 63q-24 19-46 43t-54-6t-104-92t-39-121t85-103t73-34t41 22t48 87t-4 204zM1472 1263q-24 19-46 43t-54-6t-104-92t-39-121t85-103t73-34t41 22t48 87t-4 204zM597 392q-19-1-42 2t-120-35t-177-93t-74-74t12-37t30-43t50-46t92-22t114 0t80 74t92 148t32 92t-89 34zM-125 680q-3-49-12-94t13-70t54-40t148 36t176 101t52 79t-15 55t-34 47t-62 34t-111-27t-209-121zM1075 680q-3-49-12-94t13-70t54-40t148 36t176 101t52 79t-15 55t-34 47t-62 34t-111-27t-209-121zM598 814q48-48 78-72t95 2t138 57t61 91t-32 104t-93 52t-169 68t-100 36t-12-56t-6-84t40-198zM60 16q74 62 106 93t25 47t-13 34t-40 60t-76 62t-76-44t-100-130t-68-98t-2-62t46-24t198 62zM60 1216q74 62 106 93t25 47t-13 34t-40 60t-76 62t-76-44t-100-130t-68-98t-2-62t46-24t198 62zM1260 16q74 62 106 93t25 47t-13 34t-40 60t-76 62t-76-44t-100-130t-68-98t-2-62t46-24t198 62zM1260 1216q74 62 106 93t25 47t-13 34t-40 60t-76 62t-76-44t-100-130t-68-98t-2-62t46-24t198 62zM468 458q-58 61-106 130t-108 22t-174-99t-103-80t27-59t58-51t78-63t115 12t213 188zM1668 458q-58 61-106 130t-108 22t-174-99t-103-80t27-59t58-51t78-63t115 12t213 188zM-186 809q24-22 44-49t84-10t140 56t74 60t2 44t-50 68t-88 106t-74 65t-88-1t-76-33t-44-51t5-66t71-189zM1014 809q24-22 44-49t84-10t140 56t74 60t2 44t-50 68t-88 106t-74 65t-88-1t-76-33t-44-51t5-66t71-189zM1006-27q0 30 2 63t-42 86t-110 130t-84 80t-36 5t-78-74t-92-148t-22-87t22-30t108-76t170-70t90 14t72 107zM1006 1173q0 30 2 63t-42 86t-110 130t-84 80t-36 5t-78-74t-92-148t-22-87t22-30t108-76t170-70t90 14t72 107zM310-12q5-54-22-127t54-45t144 41t72 45t12 56t-9 40t-21 30t-57 12t-173-52zM310 1188q5-54-22-127t54-45t144 41t72 45t12 56t-9 40t-21 30t-57 12t-173-52zM327 810q43 32 128 43t91 59t4 99t-67 39t-147-40t-103-42t-42-25t-27-33t-4-44t37-34t130-22zM-74 471q-32 15-54 41t-89-36t-127-104t6-118t110-127t108 13t100 131t19 98t-73 102zM1126 471q-32 15-54 41t-89-36t-127-104t6-118t110-127t108 13t100 131t19 98t-73 102z'/%3E%3C/defs%3E%3Cg fill='%23dcfbff' stroke='%23dcfbff' stroke-linejoin='round'%3E%3Cuse href='%23c' stroke-width='48' opacity='.08'/%3E%3Cuse href='%23c' stroke-width='28' opacity='.11'/%3E%3Cuse href='%23c' stroke-width='13' opacity='.17'/%3E%3Cuse href='%23c' stroke='none' opacity='.46'/%3E%3C/g%3E%3C/svg%3E");
+    }
   </style>
 </head>
 <body>
+  <div class="pool" aria-hidden="true"><span class="caustic"></span></div>
   <main>
     <header>
+      <div class="wall" aria-hidden="true"><span class="caustic"></span></div>
       <h1>Wednesday pool route</h1>
       <p>Tick a stop when it's done. Navigate remaining stops opens the stops that are left, in the usual weekly order, in Google Maps from where you are, with The Spa &amp; Pool Shoppe always last. Tapping a stop opens the route from where you are to that stop, then the stops left after it.</p>
+      <div class="waterline" aria-hidden="true"><span></span><span></span><span></span></div>
     </header>
     <div class="start-wrap">
       <div id="remaining"></div>
