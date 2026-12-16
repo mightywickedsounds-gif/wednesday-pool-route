@@ -138,6 +138,10 @@
     function point(stop) { return stop.lat.toFixed(6) + ',' + stop.lng.toFixed(6); }
     function remainingStops() { return stops.filter((s) => !done[s.id]); }
 
+    // The shop is always the final destination of every route, even if ticked.
+    const shop = stops[stops.length - 1];
+    function remainingBeforeShop() { return remainingStops().filter((s) => s !== shop); }
+
     // Pass a null origin to let Google Maps use the current location.
     function dirUrl(origin, list) {
       if (!list.length) return null;
@@ -159,9 +163,10 @@
     }
 
     // Tapping a stop: from the current location to that stop (even if ticked),
-    // then every unticked stop after it.
+    // then every unticked stop after it, always ending at the shop.
     function stopList(i) {
-      return [stops[i], ...stops.slice(i + 1).filter((s) => !done[s.id])];
+      if (stops[i] === shop) return [shop];
+      return [stops[i], ...stops.slice(i + 1).filter((s) => s !== shop && !done[s.id]), shop];
     }
     function stopUrl(i) { return dirUrl(null, stopList(i)); }
 
@@ -285,24 +290,26 @@
       });
       const left = remainingStops().length;
       remainingEl.textContent = left === 0 ? "All stops done" : left + " stop" + (left === 1 ? "" : "s") + " left";
-      startButton.disabled = left === 0;
-      startButton.style.opacity = left === 0 ? ".5" : "1";
+      startButton.textContent = remainingBeforeShop().length ? "Navigate remaining stops" : "Navigate to the shop";
     }
 
     let finding = false; // ignore extra taps while an order is being worked out
     startButton.addEventListener("click", () => {
       if (finding) return;
-      const left = remainingStops();
-      if (!left.length) { startStatus.textContent = "Every stop is ticked."; return; }
+      const left = remainingBeforeShop();
       if (!navigator.geolocation) { startStatus.textContent = "This phone did not provide a location."; return; }
       finding = true;
-      startStatus.textContent = "Finding the best order…";
+      startStatus.textContent = left.length ? "Finding the best order…" : "Finding your location…";
       navigator.geolocation.getCurrentPosition(async (pos) => {
         const here = { lat: pos.coords.latitude, lng: pos.coords.longitude };
-        const points = [here, ...left];
-        let matrix;
-        try { matrix = await driveMatrix(points); } catch (e) { matrix = haversineMatrix(points); }
-        const ordered = bestOrder(left, matrix, stops[stops.length - 1].id);
+        let ordered = [shop];
+        if (left.length) {
+          const route = [...left, shop];
+          const points = [here, ...route];
+          let matrix;
+          try { matrix = await driveMatrix(points); } catch (e) { matrix = haversineMatrix(points); }
+          ordered = bestOrder(route, matrix, shop.id);
+        }
         const origin = point(here);
         finding = false;
         startStatus.textContent = "Opening Google Maps: " + ordered.map((s) => s.name).join(" → ") + ".";
