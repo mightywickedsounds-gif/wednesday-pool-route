@@ -149,6 +149,13 @@
       return url;
     }
 
+    // Google Maps iOS app link: every stop in order, joined with a literal "+to:".
+    function appDirUrl(origin, list) {
+      return "comgooglemaps://?saddr=" + origin
+        + "&daddr=" + list.map((s) => encodeURIComponent(label(s))).join("+to:")
+        + "&directionsmode=driving";
+    }
+
     // Tapping a stop: from that stop through every unticked stop after it.
     function stopUrl(i) {
       const later = stops.slice(i + 1).filter((s) => !done[s.id]);
@@ -217,14 +224,30 @@
       if (!left.length) { startStatus.textContent = "Every stop is ticked."; return; }
       if (!navigator.geolocation) { startStatus.textContent = "This phone did not provide a location."; return; }
       startStatus.textContent = "Getting your location…";
-      const win = window.open("about:blank", "_blank");
       navigator.geolocation.getCurrentPosition((pos) => {
         const origin = pos.coords.latitude.toFixed(6) + "," + pos.coords.longitude.toFixed(6);
-        const url = dirUrl(origin, left);
-        startStatus.textContent = "Opening Google Maps through " + left.length + " stop" + (left.length === 1 ? "" : "s") + ".";
-        if (win) win.location = url; else window.location.href = url;
+        const webUrl = dirUrl(origin, left);
+        const appUrl = appDirUrl(origin, left);
+        startStatus.textContent = "Opening the Google Maps app through " + left.length + " stop" + (left.length === 1 ? "" : "s") + ".";
+
+        // If the page never loses focus or gets hidden, the app did not open: use the web link.
+        let leftPage = false;
+        const markLeft = () => { leftPage = true; };
+        const onVisibility = () => { if (document.visibilityState !== "visible") leftPage = true; };
+        window.addEventListener("pagehide", markLeft);
+        window.addEventListener("blur", markLeft);
+        document.addEventListener("visibilitychange", onVisibility);
+        setTimeout(() => {
+          window.removeEventListener("pagehide", markLeft);
+          window.removeEventListener("blur", markLeft);
+          document.removeEventListener("visibilitychange", onVisibility);
+          if (leftPage || document.visibilityState !== "visible") return;
+          startStatus.textContent = "The Google Maps app did not open, so the web link was used instead.";
+          window.location.href = webUrl;
+        }, 2000);
+
+        window.location.href = appUrl;
       }, () => {
-        if (win) win.close();
         startStatus.textContent = "Location permission is needed to start from where you are.";
       }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 10000 });
     });
