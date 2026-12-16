@@ -504,7 +504,7 @@
       { id: "S", name: "Nolina Flats", addr: "8021 N FM 620, Austin, TX 78726", note: "Start, already finished", leg: "About 8 min · 4.5 mi", lat: 30.414805184945, lng: -97.848260116993, finished: true },
       { id: "1", name: "Warford", addr: "10505 Weller Dr, Austin, TX 78750", note: "First stop", leg: "About 27 min · 18.4 mi", lat: 30.443434285728, lng: -97.810915646169 },
       { id: "2", name: "Twine", addr: "210 Summer Wood Ct, Georgetown, TX 78628", note: "", leg: "About 8 min · 5.0 mi", lat: 30.623679396613, lng: -97.807119068027 },
-      { id: "3", name: "Payne", addr: "112 Summit Park Cove, Liberty Hill, TX 78642", note: "", leg: "About 7 min · 3.2 mi", lat: 30.65039076742, lng: -97.857161764587 },
+      { id: "3", name: "Payne", addr: "100 Summit Park Cove, Liberty Hill, TX 78642", note: "", leg: "About 7 min · 3.2 mi", lat: 30.65039076742, lng: -97.857161764587 },
       { id: "4", name: "Hensley", addr: "101 Tesoro Perdido Cv, Liberty Hill, TX 78642", note: "", leg: "About 17 min · 10.8 mi", lat: 30.681553, lng: -97.857096 },
       { id: "5", name: "Dubsky", addr: "2201 Whitt Oak Ct, Leander, TX 78641", note: "", leg: "About 3 min · 1.7 mi", lat: 30.612132133814, lng: -97.903503416038 },
       { id: "6", name: "The Spa & Pool Shoppe", addr: "2580 County Road 279, Leander, TX 78641", note: "Bagdad Road, end of day", leg: "", lat: 30.630413794013, lng: -97.904862385711 }
@@ -563,7 +563,7 @@
       if (stops[i] === shop) return validStops([shop]);
       return validStops([stops[i], ...stops.slice(i + 1).filter((s) => s !== shop && !done[s.id]), shop]);
     }
-    function stopUrl(i) { return dirUrl(null, stopList(i)); }
+    function stopUrl(i) { return dirUrl(currentOrigin(), stopList(i)); }
 
     // Open the Google Maps app. If the page never loses focus or gets hidden,
     // the app did not open: use the web link.
@@ -611,11 +611,28 @@
         box.appendChild(document.createTextNode("Done"));
         const a = document.createElement("a");
         a.className = "stop";
+        a.dataset.index = String(i);
         a.href = stopUrl(i) || "#";
-        a.addEventListener("click", (event) => {
+        a.addEventListener("click", async (event) => {
           event.preventDefault();
           if (!stopList(i).length) return; // no usable coordinates
-          openInMapsApp(appDirUrl(null, stopList(i)), stopUrl(i));
+          // Fast path: recent fix, open synchronously so iOS still treats it as the tap's navigation.
+          const now = recentOrigin();
+          if (now) {
+            const route = stopList(i);
+            openInMapsApp(appDirUrl(now, route), dirUrl(now, route));
+            return;
+          }
+          if (openingStop) return;
+          openingStop = true;
+          try {
+            const origin = await originForLink();
+            const route = stopList(i); // re-read: ticks can change during the wait
+            if (!route.length) return;
+            openInMapsApp(appDirUrl(origin, route), dirUrl(origin, route));
+          } finally {
+            openingStop = false;
+          }
         });
         const later = Math.max(0, stopList(i).length - 1);
         const hint = "Opens Google Maps from your location to this stop" + (later ? ", then " + later + " more" : "");
@@ -646,13 +663,72 @@
 
     // Last successful location, kept separately from the ticks.
     const FIX_KEY = "wednesday-pool-route-last-fix-v1";
-    function saveFix(fix) { try { localStorage.setItem(FIX_KEY, JSON.stringify(fix)); } catch (e) {} }
+    function saveFix(fix) {
+      try { localStorage.setItem(FIX_KEY, JSON.stringify(fix)); } catch (e) {}
+      // Never let an href refresh throw inside tryLocation's success callback (resolve must run).
+      try { refreshStopLinks(); } catch (e) {}
+    }
     function loadFix() {
       try {
         const fix = JSON.parse(localStorage.getItem(FIX_KEY));
         return isValidPoint(fix) ? fix : null;
       } catch (e) { return null; }
     }
+
+    // A saved fix this new is used synchronously on a stop tap. The ETA preview refreshes the
+    // saved fix every 2 min with maximumAge 60 s, so a live page keeps t within ~3 min.
+    const RECENT_FIX_MS = 4 * 60 * 1000;
+    function isRecentFix(fix) {
+      return !!fix && Number.isFinite(fix.t) && Date.now() - fix.t <= RECENT_FIX_MS;
+    }
+
+    // Defensive ?from=lat,lng support. Only used when this browser has no saved fix of its own.
+    // Never saved to localStorage.
+    function readFromParam() {
+      try {
+        const raw = new URLSearchParams(window.location.search).get("from");
+        if (!raw) return null;
+        const parts = raw.split(",");
+        if (parts.length !== 2 || parts.some((p) => p.trim() === "")) return null;
+        const fix = { lat: Number(parts[0]), lng: Number(parts[1]) };
+        return isValidPoint(fix) ? fix : null;
+      } catch (e) { return null; }
+    }
+    const FROM_FIX = readFromParam();
+
+    // Best origin available without waiting: own saved fix (any age), else ?from=, else null.
+    // Used for anchor hrefs.
+    function currentOrigin() {
+      const fix = loadFix() || FROM_FIX;
+      return fix ? point(fix) : null;
+    }
+
+    // Recent saved fix as "lat,lng", or null. Synchronous, so the app launch stays in the tap's task.
+    function recentOrigin() {
+      const saved = loadFix();
+      return isRecentFix(saved) ? point(saved) : null;
+    }
+
+    // Origin for a tapped stop: recent saved fix, else one ~4 s attempt,
+    // else the older saved fix / ?from=, else null (Maps uses its own location).
+    async function originForLink() {
+      const now = recentOrigin();
+      if (now) return now;
+      const fresh = await tryLocation({ enableHighAccuracy: false, timeout: 4000, maximumAge: 60000 });
+      if (fresh) return point(fresh);
+      return currentOrigin();
+    }
+
+    // Rewrites every stop anchor's href with the current origin (long-press, new tab, copy link).
+    // Queries the DOM directly so it is safe even if called before `list` is initialized.
+    function refreshStopLinks() {
+      document.querySelectorAll("#route a.stop[data-index]").forEach((a) => {
+        const i = Number(a.dataset.index);
+        if (stops[i]) a.href = stopUrl(i) || "#";
+      });
+    }
+
+    let openingStop = false; // ignore extra stop taps while a fix is pending
 
     // One location attempt: a valid { lat, lng, t }, or null if it failed.
     function tryLocation(options) {
